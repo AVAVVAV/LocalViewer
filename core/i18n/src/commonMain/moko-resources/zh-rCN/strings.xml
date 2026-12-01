@@ -172,6 +172,7 @@
     <string name="settings_external_video_randomize_token">随机化视频播放器令牌</string>
     <string name="settings_external_video_randomize_token_summary">外部视频播放使用随机的本地 HTTP 会话令牌和端口，而不是固定值</string>
     <string name="browse_menu_photo_grid">照片墙</string>
+    <string name="browse_menu_pure_grid">纯图（隐藏文件名）</string>
     <string name="browse_item_more">更多</string>
     <string name="browse_action_not_supported">不支持此操作</string>
     <string name="browse_item_info">信息</string>
