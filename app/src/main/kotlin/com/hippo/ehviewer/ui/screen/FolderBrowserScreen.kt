@@ -171,6 +171,7 @@ import com.hippo.ehviewer.ui.main.FolderPlace
 import com.hippo.ehviewer.ui.main.FolderSelectHost
 import com.hippo.ehviewer.ui.main.FolderSelectState
 import com.hippo.ehviewer.ui.main.GalleryGridDefaults
+import com.hippo.ehviewer.ui.main.browseGridPinchColumns
 import com.hippo.ehviewer.ui.main.HttpSelectionListing
 import com.hippo.ehviewer.ui.main.HttpShare
 import com.hippo.ehviewer.ui.main.HttpShareItem
@@ -3698,12 +3699,14 @@ fun AnimatedVisibilityScope.FolderBrowserScreen(
                             )
                             scrollToTop.Attach(gridState)
                             val gridSpacing = GalleryGridDefaults.spacedBy()
+                            val hideBrowseCaptions by Settings.hideBrowseCaptions.collectAsState()
                             FastScrollLazyVerticalGrid(
-                                columns = GalleryGridDefaults.columns(),
+                                columns = GalleryGridDefaults.browseColumns(),
                                 state = gridState,
                                 modifier = Modifier
                                     .nestedScroll(scrollBehavior.nestedScrollConnection)
-                                    .fillMaxSize(),
+                                    .fillMaxSize()
+                                    .thenIf(hideBrowseCaptions) { browseGridPinchColumns() },
                                 contentPadding = GalleryGridDefaults.contentPadding(),
                                 horizontalArrangement = gridSpacing,
                                 verticalArrangement = gridSpacing,
