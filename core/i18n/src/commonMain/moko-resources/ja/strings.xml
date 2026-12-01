@@ -102,6 +102,7 @@
     <string name="settings_video_folder_cover">動画をフォルダ表紙にする</string>
     <string name="settings_video_folder_cover_summary">オンのとき、画像がないフォルダは動画を表紙にします。オフではそのサムネイルを表示しません（表紙パスは保持）。</string>
     <string name="browse_menu_photo_grid">フォトグリッド</string>
+    <string name="browse_menu_pure_grid">ピュアグリッド（ファイル名を非表示）</string>
     <string name="browse_item_more">その他</string>
     <string name="browse_action_not_supported">この操作はサポートされていません</string>
     <string name="browse_item_info">情報</string>
