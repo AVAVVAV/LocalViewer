@@ -352,6 +352,22 @@ object Settings : DataStorePreferences(null) {
     val gridCellSize = intPref("grid_cell_size", GRID_CELL_DEFAULT_DP)
 
     /**
+     * Pure-grid mode for SMB folder browsing and the reader photo grid: hide the
+     * file-name caption under every grid cell so the thumbnail fills the cell.
+     * Off by default; toggled from the browse view-mode menu. List mode is
+     * unaffected, so file names are still visible there.
+     */
+    val hideBrowseCaptions = boolPref("hide_browse_captions", false)
+
+    /**
+     * Column count used while [hideBrowseCaptions] is on. Default 2.
+     * Changed by the two-finger pinch gesture inside a pure grid
+     * (spread = fewer columns / bigger thumbs, pinch in = more columns).
+     * Clamped to 1..4 wherever it is read.
+     */
+    val browseGridColumns = intPref("browse_grid_columns", 2)
+
+    /**
      * Grid & list thumbnail aspect ratio for Library / Folder / History:
      * 0 = Off (ISO B portrait for folders, files, and galleries),
      * 1 = On (ISO B portrait for gallery cells in grid and list view; square for others),
