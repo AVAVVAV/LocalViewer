@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.ehviewer.core.i18n.R
@@ -17,10 +18,13 @@ import com.hippo.ehviewer.library.removalRequiresPanel
 import com.hippo.ehviewer.library.removalTargets
 import com.hippo.ehviewer.library.trashSelectionRoots
 import com.hippo.ehviewer.library.zipRemovalArchive
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /** Single files confirm by name; selections and folders open a panel that waits for Start. */
 @Composable
 internal fun rememberNetworkDeleteConfirmation(action: FileRemovalAction = FileRemovalAction.Trash, review: Boolean = false, onConfirmed: () -> Unit = {}): (List<TransferFile>) -> Unit {
+    val scope = rememberCoroutineScope()
     var zipItem by remember { mutableStateOf(false) }
     var itemName by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<Pair<List<TransferFile>, FileRemovalAction>?>(null) }
@@ -58,7 +62,7 @@ internal fun rememberNetworkDeleteConfirmation(action: FileRemovalAction = FileR
             confirmButton = {
                 TextButton(onClick = {
                     pending = null
-                    if (UploadTransfers.delete(files, confirmedAction)) onConfirmed()
+                    if (UploadTransfers.delete(files, confirmedAction) != null) onConfirmed()
                 }) { Text(stringResource(label)) }
             },
             dismissButton = {
@@ -71,7 +75,21 @@ internal fun rememberNetworkDeleteConfirmation(action: FileRemovalAction = FileR
         val roots = trashSelectionRoots(removalTargets(files))
         if (roots.isNotEmpty()) {
             if (review || removalRequiresPanel(roots, action)) {
-                if (UploadTransfers.delete(roots, action, review = true)) onConfirmed()
+                // Delete jobs now auto-start once prepared (see UploadTransfers.delete),
+                // so the review panel is only for progress/failure info. Keep the
+                // selection shown until the job actually finishes instead of clearing
+                // it the moment the job is created, or the tap looks like it did
+                // nothing while the deletion is still running.
+                val job = UploadTransfers.delete(roots, action, review = true)
+                if (job != null) {
+                    scope.launch {
+                        job.state.first {
+                            it.phase == UploadPhase.Finished || it.phase == UploadPhase.Failed ||
+                                it.phase == UploadPhase.Stopped || (it.phase == UploadPhase.Ready && it.rows.isEmpty())
+                        }
+                        onConfirmed()
+                    }
+                }
             } else {
                 zipItem = fromZip
                 itemName = if (fromZip) roots.single().source.path.let { com.hippo.ehviewer.library.decodedTrashPath(it).substringAfterLast('/').substringAfterLast(':') } else files.single().relative.substringAfterLast('/')
