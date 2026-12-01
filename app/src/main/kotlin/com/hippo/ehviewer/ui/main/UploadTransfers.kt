@@ -346,22 +346,22 @@ internal object UploadTransfers {
         return job
     }
 
-    /** Selection/folder jobs are prepared for review and wait for an explicit Start. */
-    fun delete(files: List<TransferFile>, action: FileRemovalAction = FileRemovalAction.Trash, review: Boolean = false): Boolean {
-        if (action != FileRemovalAction.Restore && !Settings.enableFileDeletion.value) return false
+    /** Delete jobs are prepared for review, then auto-start once ready (startWhenReady). */
+    fun delete(files: List<TransferFile>, action: FileRemovalAction = FileRemovalAction.Trash, review: Boolean = false): UploadJob? {
+        if (action != FileRemovalAction.Restore && !Settings.enableFileDeletion.value) return null
         val roots = trashSelectionRoots(if (action == FileRemovalAction.Restore || action == FileRemovalAction.EmptyTrash) files else removalTargets(files))
-        if (roots.isEmpty()) return false
+        if (roots.isEmpty()) return null
         if (roots.any { !canRemoveFile(it, action) }) {
             scope.launch(Dispatchers.Main.immediate) {
                 Toast.makeText(appCtx, R.string.transfer_delete_trash_protected, Toast.LENGTH_LONG).show()
             }
-            return false
+            return null
         }
         val lease = acquireSources(
             roots.map { it.source },
             deleting = true,
             destinations = if (action == FileRemovalAction.Restore) roots.mapNotNull { restoreLocation(it.source) } else emptyList(),
-        ) ?: return false
+        ) ?: return null
         val needsReview = review || removalRequiresPanel(roots, action)
         val job = UploadJob(ids.getAndIncrement(), roots.first().relative, deleting = true, removalAction = action)
         job.state.value = job.state.value.copy(
@@ -370,6 +370,12 @@ internal object UploadTransfers {
             autoFinish = Settings.deletionAutoFinish.value,
             rows = roots.map { UploadRow(it) },
             destinationLabel = if (action != FileRemovalAction.EmptyTrash && roots.any { removalActionFor(it, action) == FileRemovalAction.Trash }) ".trash/${LocalDate.now()}" else "",
+            // Delete jobs auto-start once prepared: a multi-select delete used to
+            // sit at Ready waiting for Start in the review panel, and if the panel
+            // was missed or dismissed the files were never deleted. The panel is
+            // still shown (panelId below) so progress and failures stay visible.
+            // Upload jobs are untouched: their startWhenReady stays false.
+            startWhenReady = true,
         )
         _jobs.update { it + job }
         if (needsReview) {
@@ -390,7 +396,7 @@ internal object UploadTransfers {
         } else {
             startDelete(job, lease)
         }
-        return true
+        return job
     }
 
     private fun acquireSources(sources: List<TransferLocation>, deleting: Boolean, destinations: List<TransferLocation> = emptyList(), job: UploadJob? = null): NetworkSourceGuard.Lease? {
