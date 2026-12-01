@@ -162,6 +162,7 @@ import com.hippo.ehviewer.ui.main.BrowseListLine
 import com.hippo.ehviewer.ui.main.BrowseOverflowActions
 import com.hippo.ehviewer.ui.main.BrowseOverflowKind
 import com.hippo.ehviewer.ui.main.BrowsePhotoGridImageItem
+import com.hippo.ehviewer.ui.main.browseGridPinchColumns
 import com.hippo.ehviewer.ui.main.BrowseSaveAs
 import com.hippo.ehviewer.ui.main.BrowseSearchSectionHeader
 import com.hippo.ehviewer.ui.main.BrowseSectionHeader
@@ -3382,12 +3383,14 @@ fun AnimatedVisibilityScope.SmbBrowserScreen(
                             )
                             scrollToTop.Attach(gridState)
                             val gridSpacing = GalleryGridDefaults.spacedBy()
+                            val hideBrowseCaptions by Settings.hideBrowseCaptions.collectAsState()
                             FastScrollLazyVerticalGrid(
-                                columns = GalleryGridDefaults.columns(),
+                                columns = GalleryGridDefaults.browseColumns(),
                                 state = gridState,
                                 modifier = Modifier
                                     .nestedScroll(scrollBehavior.nestedScrollConnection)
-                                    .fillMaxSize(),
+                                    .fillMaxSize()
+                                    .thenIf(hideBrowseCaptions) { browseGridPinchColumns() },
                                 contentPadding = GalleryGridDefaults.contentPadding(),
                                 horizontalArrangement = gridSpacing,
                                 verticalArrangement = gridSpacing,
@@ -3412,12 +3415,14 @@ fun AnimatedVisibilityScope.SmbBrowserScreen(
                             val gridState = rememberSmbBrowseGridState(sourceId, dirKey, scrollLayoutKey)
                             scrollToTop.Attach(gridState)
                             val gridSpacing = GalleryGridDefaults.spacedBy()
+                            val hideBrowseCaptions by Settings.hideBrowseCaptions.collectAsState()
                             FastScrollLazyVerticalGrid(
-                                columns = GalleryGridDefaults.columns(),
+                                columns = GalleryGridDefaults.browseColumns(),
                                 state = gridState,
                                 modifier = Modifier
                                     .nestedScroll(scrollBehavior.nestedScrollConnection)
-                                    .fillMaxSize(),
+                                    .fillMaxSize()
+                                    .thenIf(hideBrowseCaptions) { browseGridPinchColumns() },
                                 contentPadding = GalleryGridDefaults.contentPadding(),
                                 horizontalArrangement = gridSpacing,
                                 verticalArrangement = gridSpacing,
