@@ -298,6 +298,7 @@ fun BrowseViewModeMenu(
     }
     var favoritesOnTop by Settings.browseFavoritesOnTop.asMutableState()
     var photoGridMode by Settings.photoGridMode.asMutableState()
+    var hideBrowseCaptions by Settings.hideBrowseCaptions.asMutableState()
     var browseRecentOpen by Settings.browseRecentOpen.asMutableState()
     var browseRecentExpanded by Settings.browseRecentExpanded.asMutableState()
     val historyHideFolders by Settings.historyHideFolders.collectAsState()
@@ -497,6 +498,11 @@ fun BrowseViewModeMenu(
                 label = stringResource(R.string.browse_menu_photo_grid),
                 checked = photoGridMode,
                 onClick = { photoGridMode = !photoGridMode },
+            )
+            ToggleMenuItem(
+                label = stringResource(R.string.browse_menu_pure_grid),
+                checked = hideBrowseCaptions,
+                onClick = { hideBrowseCaptions = !hideBrowseCaptions },
             )
             ToggleMenuItem(
                 label = stringResource(R.string.browse_menu_zip_as_dir),
