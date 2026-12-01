@@ -3,6 +3,8 @@ package com.hippo.ehviewer.ui.main
 import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +33,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.awaitPointerEvent
+import androidx.compose.ui.input.pointer.consume
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -145,6 +151,14 @@ enum class SquareGridMode(val prefValue: Int) {
 val LocalSquareGridModeOverride = compositionLocalOf<SquareGridMode?> { null }
 
 /**
+ * Pure-grid mode only: grid cells report the loaded thumbnail's real aspect
+ * ratio (width / height) through this local, so a cell can size itself to the
+ * image instead of the square crop. Null outside pure-grid cells, so list rows
+ * and non-pure grids never pay for it.
+ */
+val LocalPureGridThumbAspect = compositionLocalOf<((Float) -> Unit)?> { null }
+
+/**
  * Shared Library / Browse thumb-grid layout.
  *
  * [Settings.gridCellSize] is the minimum cell edge. [GridCells.Adaptive] then
@@ -217,6 +231,20 @@ object GalleryGridDefaults {
 
     @Composable
     fun columns(): GridCells = GridCells.Adaptive(cellSize())
+
+    /**
+     * Columns for SMB folder browsing and the reader photo grid.
+     * Pure-grid mode ([Settings.hideBrowseCaptions]) uses a fixed column count
+     * ([Settings.browseGridColumns], default 2) so the layout does not change
+     * with window width or rotation; otherwise this is the adaptive grid.
+     */
+    @Composable
+    fun browseColumns(): GridCells {
+        val hideCaptions by Settings.hideBrowseCaptions.collectAsState()
+        if (!hideCaptions) return GridCells.Adaptive(cellSize())
+        val columns by Settings.browseGridColumns.collectAsState()
+        return GridCells.Fixed(columns.coerceIn(1, 4))
+    }
 
     /** Decode edge for a fitted grid cell (after stretch), not the raw minimum. */
     @Composable
@@ -328,6 +356,54 @@ internal fun adaptiveColumnCount(availablePx: Int, minCellPx: Int, gutterPx: Int
     val gutter = gutterPx.coerceAtLeast(0)
     val available = availablePx.coerceAtLeast(0)
     return ((available + gutter) / (min + gutter)).coerceAtLeast(1)
+}
+
+/**
+ * Two-finger pinch inside a pure grid changes the column count
+ * ([Settings.browseGridColumns], 1..4): spread the fingers for fewer columns
+ * (bigger thumbnails), pinch in for more columns (smaller thumbnails).
+ * A step needs about a 30% scale change, then the accumulator resets, so one
+ * continuous pinch steps through columns instead of jumping straight to an end.
+ *
+ * Scroll is left alone on purpose: the detector only consumes pointer changes
+ * while two fingers are down. A single finger never gets consumed here, so
+ * normal vertical scrolling keeps working.
+ */
+fun Modifier.browseGridPinchColumns(): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        var previousDistance: Float? = null
+        var accumulatedScale = 1f
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val pressed = event.changes.filter { it.pressed }
+            if (pressed.size < 2) {
+                if (pressed.isEmpty()) break
+                previousDistance = null
+                accumulatedScale = 1f
+                continue
+            }
+            val distance = (pressed[0].position - pressed[1].position).getDistance()
+            val previous = previousDistance
+            if (previous != null && previous > 0f && distance > 0f) {
+                accumulatedScale *= distance / previous
+                when {
+                    accumulatedScale >= 1.3f -> {
+                        val current = Settings.browseGridColumns.value
+                        if (current > 1) Settings.browseGridColumns.value = current - 1
+                        accumulatedScale = 1f
+                    }
+                    accumulatedScale <= 0.77f -> {
+                        val current = Settings.browseGridColumns.value
+                        if (current < 4) Settings.browseGridColumns.value = current + 1
+                        accumulatedScale = 1f
+                    }
+                }
+            }
+            previousDistance = distance
+            pressed.forEach { it.consume() }
+        }
+    }
 }
 
 /**
