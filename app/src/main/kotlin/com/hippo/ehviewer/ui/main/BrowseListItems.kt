@@ -40,6 +40,7 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -61,6 +62,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.buildAnnotatedString
@@ -75,6 +78,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.ui.component.ElevatedCard
+import com.ehviewer.core.ui.util.thenIf
 import com.ehviewer.core.util.logcat
 import com.ehviewer.core.util.withIOContext
 import com.hippo.ehviewer.EhDB
@@ -1075,100 +1079,53 @@ fun BrowseDirectoryGridItem(
     val useThumbStyle = showFolderThumb && displayCover != null
     val tap = folderSelectTap(overflow)
     val useCardStyle by Settings.gridCards.collectAsState()
-    val aspectRatio = GalleryGridDefaults.cellAspectRatio(isGallery = false)
+    // Pure-grid mode: hide the folder name row and size the cell to the cover's
+    // real aspect ratio (full image, not the square crop); folders without a
+    // cover keep the square icon cell.
+    val hideCaptions by Settings.hideBrowseCaptions.collectAsState()
+    var thumbAspect by remember(name) { mutableStateOf<Float?>(null) }
+    val aspectRatio = if (hideCaptions) {
+        thumbAspect?.takeIf { it.isFinite() && it > 0f }?.coerceIn(0.25f, 4f)
+            ?: GalleryGridDefaults.cellAspectRatio(isGallery = false)
+    } else {
+        GalleryGridDefaults.cellAspectRatio(isGallery = false)
+    }
     ElevatedCard(
         onClick = tap?.toggle ?: onClick,
         onLongClick = tap?.toggle ?: (onLongClick ?: onClick),
-        modifier = modifier.fillMaxWidth().aspectRatio(aspectRatio),
+        modifier = modifier.fillMaxWidth().aspectRatio(aspectRatio)
+            .thenIf(hideCaptions) { semantics { contentDescription = name } },
         colors = if (tap?.selected == true && useCardStyle && !useThumbStyle) {
             folderSelectedCardColors()
         } else {
             GalleryGridDefaults.cardColors()
         },
     ) {
-        Box(Modifier.fillMaxSize()) {
-            if (useThumbStyle) {
-                // Same as Library [FavoriteSourceGridCell] gallery: cover fills cell; label on scrim.
-                Box(Modifier.fillMaxSize().clip(ShapeDefaults.Medium)) {
-                    val videoSource = displayCover.folderVideoThumbSource()
-                    if (videoSource != null) {
-                        BrowseVideoThumbnail(
-                            source = videoSource,
-                            modifier = Modifier.fillMaxSize(),
-                            iconSize = BrowseGridPlaceholderIconSize,
-                            allowRemoteFetch = allowRemoteFetch,
-                            decodeSizePx = GalleryGridDefaults.gridDecodePx(),
-                        )
-                    } else {
-                        BrowseCoverThumb(
-                            cover = displayCover,
-                            modifier = Modifier.fillMaxSize(),
-                            placeholderSize = BrowseGridPlaceholderIconSize,
-                            decodeSizePx = GalleryGridDefaults.gridDecodePx(),
-                            retryKey = thumbRetryKey,
-                            allowRemoteFetch = allowRemoteFetch,
-                            placeholderIcon = Icons.Default.Folder,
-                        )
-                    }
-                    if (showFavoriteStar) {
-                        Icon(
-                            Icons.Default.Star,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(4.dp)
-                                .size(18.dp),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .background(
-                                if (tap?.selected == true && useCardStyle) {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
-                                },
+        CompositionLocalProvider(LocalPureGridThumbAspect provides { ratio -> thumbAspect = ratio }) {
+            Box(Modifier.fillMaxSize()) {
+                if (useThumbStyle) {
+                    // Same as Library [FavoriteSourceGridCell] gallery: cover fills cell; label on scrim.
+                    Box(Modifier.fillMaxSize().clip(ShapeDefaults.Medium)) {
+                        val videoSource = displayCover.folderVideoThumbSource()
+                        if (videoSource != null) {
+                            BrowseVideoThumbnail(
+                                source = videoSource,
+                                modifier = Modifier.fillMaxSize(),
+                                iconSize = BrowseGridPlaceholderIconSize,
+                                allowRemoteFetch = allowRemoteFetch,
+                                decodeSizePx = GalleryGridDefaults.gridDecodePx(),
                             )
-                            .padding(horizontal = namePadH)
-                            .padding(top = 4.dp, bottom = namePadBottom),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = name,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Start,
-                            modifier = Modifier.weight(1f),
-                        )
-                        overflow?.let { actions ->
-                            BrowseItemOverflowButton(
-                                actions = actions,
-                                placement = BrowseOverflowPlacement.GridBottomEnd,
+                        } else {
+                            BrowseCoverThumb(
+                                cover = displayCover,
+                                modifier = Modifier.fillMaxSize(),
+                                placeholderSize = BrowseGridPlaceholderIconSize,
+                                decodeSizePx = GalleryGridDefaults.gridDecodePx(),
+                                retryKey = thumbRetryKey,
+                                allowRemoteFetch = allowRemoteFetch,
+                                placeholderIcon = Icons.Default.Folder,
                             )
                         }
-                    }
-                }
-            } else {
-                // Classic icon + caption (no cover, or folder thumbs off).
-                Column(Modifier.fillMaxSize()) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .clip(ShapeDefaults.Medium),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Default.Folder,
-                            contentDescription = null,
-                            modifier = Modifier.size(BrowseGridPlaceholderIconSize),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
                         if (showFavoriteStar) {
                             Icon(
                                 Icons.Default.Star,
@@ -1180,32 +1137,96 @@ fun BrowseDirectoryGridItem(
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                         }
+                        if (!hideCaptions) {
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .background(
+                                        if (tap?.selected == true && useCardStyle) {
+                                            MaterialTheme.colorScheme.secondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+                                        },
+                                    )
+                                    .padding(horizontal = namePadH)
+                                    .padding(top = 4.dp, bottom = namePadBottom),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = name,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Start,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                overflow?.let { actions ->
+                                    BrowseItemOverflowButton(
+                                        actions = actions,
+                                        placement = BrowseOverflowPlacement.GridBottomEnd,
+                                    )
+                                }
+                            }
+                        }
                     }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = namePadH)
-                            .padding(bottom = namePadBottom),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = name,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Start,
-                            modifier = Modifier.weight(1f),
-                        )
-                        overflow?.let { actions ->
-                            BrowseItemOverflowButton(
-                                actions = actions,
-                                placement = BrowseOverflowPlacement.GridBottomEnd,
+                } else {
+                    // Classic icon + caption (no cover, or folder thumbs off).
+                    Column(Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .clip(ShapeDefaults.Medium),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Default.Folder,
+                                contentDescription = null,
+                                modifier = Modifier.size(BrowseGridPlaceholderIconSize),
+                                tint = MaterialTheme.colorScheme.primary,
                             )
+                            if (showFavoriteStar) {
+                                Icon(
+                                    Icons.Default.Star,
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(4.dp)
+                                        .size(18.dp),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                        if (!hideCaptions) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = namePadH)
+                                    .padding(bottom = namePadBottom),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = name,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Start,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                overflow?.let { actions ->
+                                    BrowseItemOverflowButton(
+                                        actions = actions,
+                                        placement = BrowseOverflowPlacement.GridBottomEnd,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
+                if (!useCardStyle) FolderGridSelectionTick(tap?.selected == true)
             }
-            if (!useCardStyle) FolderGridSelectionTick(tap?.selected == true)
         }
     }
 }
@@ -1441,6 +1462,8 @@ internal fun BrowseVideoThumbnail(
             )
         }
     }
+    // Pure-grid mode: report the video thumb's real aspect ratio, same as BrowseCoverThumb.
+    val reportThumbAspect = LocalPureGridThumbAspect.current
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Icon(
             Icons.Default.Movie,
@@ -1455,6 +1478,12 @@ internal fun BrowseVideoThumbnail(
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
+                onSuccess = { state ->
+                    val size = state.painter.intrinsicSize
+                    if (size.width > 0f && size.height > 0f && size.width.isFinite() && size.height.isFinite()) {
+                        reportThumbAspect?.invoke(size.width / size.height)
+                    }
+                },
             )
         }
     }
@@ -1513,18 +1542,32 @@ private fun BrowseGridCell(
         BrowseGridCellCard(name, onClick, thumb, modifier, onLongClick, overflow, highlighted, isGallery)
         return
     }
+    // Pure-grid mode (SMB folder browsing and the reader photo grid): the
+    // thumbnail fills the cell and the file-name caption is skipped entirely,
+    // so no blank band is left where the caption was. The name is kept as the
+    // cell's content description for screen readers.
+    val hideCaptions by Settings.hideBrowseCaptions.collectAsState()
+    // Full image, not the square crop: once the thumbnail loads it reports its
+    // real aspect ratio and the cell resizes to it (height follows the image).
+    // Before it loads, the cell keeps the normal grid ratio as a placeholder.
+    var thumbAspect by remember(name) { mutableStateOf<Float?>(null) }
     val longClick = onLongClick ?: onClick
     val tap = folderSelectTap(overflow)
     // Same caption metrics as Library grid (GalleryGridDefaults).
     val namePadH = GalleryGridDefaults.namePaddingH()
     val captionGap = 6.dp
-    val aspectRatio = GalleryGridDefaults.cellAspectRatio(isGallery = isGallery)
+    val aspectRatio = if (hideCaptions) {
+        thumbAspect?.takeIf { it.isFinite() && it > 0f }?.coerceIn(0.25f, 4f)
+            ?: GalleryGridDefaults.cellAspectRatio(isGallery = isGallery)
+    } else {
+        GalleryGridDefaults.cellAspectRatio(isGallery = isGallery)
+    }
     val captionMaxLines = gridCaptionMaxLines(isGallery = isGallery, aspectRatio = aspectRatio)
     val nameHeight = captionBelowNameHeight(captionMaxLines)
     CaptionBelowGridFrame(
         onClick = tap?.toggle ?: onClick,
         onLongClick = tap?.toggle ?: longClick,
-        modifier = modifier,
+        modifier = modifier.thenIf(hideCaptions) { semantics { contentDescription = name } },
     ) {
         Box(
             modifier = Modifier
@@ -1539,46 +1582,50 @@ private fun BrowseGridCell(
                     },
                 ),
         ) {
-            thumb()
+            CompositionLocalProvider(LocalPureGridThumbAspect provides { ratio -> thumbAspect = ratio }) {
+                thumb()
+            }
             FolderGridSelectionTick(tap?.selected == true)
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = nameHeight + captionGap)
-                .padding(top = captionGap)
-                .padding(horizontal = namePadH),
-        ) {
-            if (overflow != null && tap == null) {
-                BrowseItemOverflowButton(
-                    actions = overflow,
-                    placement = BrowseOverflowPlacement.GridBottomEnd,
-                    modifier = Modifier.fillMaxWidth(),
-                    triggerLongClick = if (overflow.selectKey != null) {
-                        { FolderSelectHost.current?.enter(overflow.toPick()) }
-                    } else {
-                        null
-                    },
-                    triggerContent = { trigger ->
-                        Text(
-                            text = name,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = captionMaxLines,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                            modifier = trigger.fillMaxWidth(),
-                        )
-                    },
-                )
-            } else {
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = captionMaxLines,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+        if (!hideCaptions) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = nameHeight + captionGap)
+                    .padding(top = captionGap)
+                    .padding(horizontal = namePadH),
+            ) {
+                if (overflow != null && tap == null) {
+                    BrowseItemOverflowButton(
+                        actions = overflow,
+                        placement = BrowseOverflowPlacement.GridBottomEnd,
+                        modifier = Modifier.fillMaxWidth(),
+                        triggerLongClick = if (overflow.selectKey != null) {
+                            { FolderSelectHost.current?.enter(overflow.toPick()) }
+                        } else {
+                            null
+                        },
+                        triggerContent = { trigger ->
+                            Text(
+                                text = name,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = captionMaxLines,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                modifier = trigger.fillMaxWidth(),
+                            )
+                        },
+                    )
+                } else {
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = captionMaxLines,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }
@@ -2189,6 +2236,9 @@ fun BrowseCoverThumb(
     }
     // Icon under AsyncImage: first load shows placeholder; cache hits paint immediately
     // without Success-only gating (which flashed on every LazyList recycle).
+    // Pure-grid mode: report the loaded image's real aspect ratio so the cell
+    // can size itself to the full image instead of the square crop.
+    val reportThumbAspect = LocalPureGridThumbAspect.current
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center,
@@ -2205,6 +2255,12 @@ fun BrowseCoverThumb(
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
+                onSuccess = { state ->
+                    val size = state.painter.intrinsicSize
+                    if (size.width > 0f && size.height > 0f && size.width.isFinite() && size.height.isFinite()) {
+                        reportThumbAspect?.invoke(size.width / size.height)
+                    }
+                },
                 onError = { state ->
                     // The file can also be trimmed between the disk probe and Coil opening it.
                     if (requestPath != null && localPath == requestPath &&
@@ -2476,13 +2532,25 @@ private fun BrowseGridCellCard(
     val longClick = onLongClick ?: onClick
     val tap = folderSelectTap(overflow)
     // Same caption metrics as Library grid (GalleryGridDefaults).
-    val aspectRatio = GalleryGridDefaults.cellAspectRatio(isGallery = isGallery)
-    val captionMaxLines = gridCaptionMaxLines(isGallery = isGallery, aspectRatio = aspectRatio)
+    val captionMaxLines = gridCaptionMaxLines(
+        isGallery = isGallery,
+        aspectRatio = GalleryGridDefaults.cellAspectRatio(isGallery = isGallery),
+    )
     val nameHeight = GalleryGridDefaults.nameHeight(captionMaxLines)
     val namePadH = GalleryGridDefaults.namePaddingH()
     val namePadBottom = GalleryGridDefaults.namePaddingBottom()
+    // Pure-grid mode: no name band, so the thumbnail fills the whole card.
+    val hideCaptions by Settings.hideBrowseCaptions.collectAsState()
+    // Full image, not the square crop: see BrowseGridCell.
+    var thumbAspect by remember(name) { mutableStateOf<Float?>(null) }
+    val aspectRatio = if (hideCaptions) {
+        thumbAspect?.takeIf { it.isFinite() && it > 0f }?.coerceIn(0.25f, 4f)
+            ?: GalleryGridDefaults.cellAspectRatio(isGallery = isGallery)
+    } else {
+        GalleryGridDefaults.cellAspectRatio(isGallery = isGallery)
+    }
     ElevatedCard(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().thenIf(hideCaptions) { semantics { contentDescription = name } },
         onClick = tap?.toggle ?: onClick,
         onLongClick = tap?.toggle ?: longClick,
         colors = if (tap?.selected ?: highlighted) folderSelectedCardColors() else GalleryGridDefaults.cardColors(),
@@ -2494,36 +2562,40 @@ private fun BrowseGridCellCard(
                     .aspectRatio(aspectRatio)
                     .clip(ShapeDefaults.Medium),
             ) {
-                thumb()
+                CompositionLocalProvider(LocalPureGridThumbAspect provides { ratio -> thumbAspect = ratio }) {
+                    thumb()
+                }
             }
             // Fixed height so 1-line and 2-line names share the same cell size;
             // text sits on the bottom of the band; overflow sits in the label on the right.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(nameHeight)
-                    .padding(horizontal = namePadH),
-                contentAlignment = Alignment.BottomStart,
-            ) {
-                Row(
+            if (!hideCaptions) {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = namePadBottom),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .height(nameHeight)
+                        .padding(horizontal = namePadH),
+                    contentAlignment = Alignment.BottomStart,
                 ) {
-                    Text(
-                        text = name,
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = captionMaxLines,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Start,
-                        modifier = Modifier.weight(1f),
-                    )
-                    overflow?.let { actions ->
-                        BrowseItemOverflowButton(
-                            actions = actions,
-                            placement = BrowseOverflowPlacement.GridBottomEnd,
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = namePadBottom),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = name,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = captionMaxLines,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Start,
+                            modifier = Modifier.weight(1f),
                         )
+                        overflow?.let { actions ->
+                            BrowseItemOverflowButton(
+                                actions = actions,
+                                placement = BrowseOverflowPlacement.GridBottomEnd,
+                            )
+                        }
                     }
                 }
             }
