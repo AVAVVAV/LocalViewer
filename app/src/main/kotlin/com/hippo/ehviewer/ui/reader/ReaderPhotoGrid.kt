@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass.Companion.WIDTH_DP_MEDIUM_LOWER_BOUND
 import com.ehviewer.core.ui.component.FastScrollLazyVerticalGrid
 import com.ehviewer.core.util.withIOContext
+import com.hippo.ehviewer.Settings
+import com.hippo.ehviewer.collectAsState
 import com.hippo.ehviewer.gallery.ReaderSession
 import com.hippo.ehviewer.library.DocumentExtractCache
 import com.hippo.ehviewer.library.FolderSearch
@@ -34,6 +36,7 @@ import com.hippo.ehviewer.library.isZipArchiveFileName
 import com.hippo.ehviewer.ui.main.BrowseCover
 import com.hippo.ehviewer.ui.main.BrowsePhotoGridImageItem
 import com.hippo.ehviewer.ui.main.GalleryGridDefaults
+import com.hippo.ehviewer.ui.main.browseGridPinchColumns
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -222,15 +225,19 @@ fun ReaderPhotoGridSheet(
     LaunchedEffect(Unit) { allowRemoteFetch = true }
     val pdfCacheKey = remember(args) { readerPdfCacheKey(args) }
     val gridSpacing = GalleryGridDefaults.spacedBy()
+    // Pure-grid mode: fixed two-column (by default) full-image grid, same as
+    // SMB folder browsing; pinch inside the grid changes the column count.
+    val hideBrowseCaptions by Settings.hideBrowseCaptions.collectAsState()
     Box(
         Modifier.readerSheetBox(
             readerPhotoGridHalfScreen(pageCount, GalleryGridDefaults.capReaderSheet()),
         ),
     ) {
         FastScrollLazyVerticalGrid(
-            columns = GalleryGridDefaults.columns(),
+            columns = GalleryGridDefaults.browseColumns(),
             state = gridState,
-            modifier = Modifier.fillMaxSize().navigationBarsPadding(),
+            modifier = Modifier.fillMaxSize().navigationBarsPadding()
+                .then(if (hideBrowseCaptions) Modifier.browseGridPinchColumns() else Modifier),
             contentPadding = GalleryGridDefaults.contentPadding(),
             horizontalArrangement = gridSpacing,
             verticalArrangement = gridSpacing,
