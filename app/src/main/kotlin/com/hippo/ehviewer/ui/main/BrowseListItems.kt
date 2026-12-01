@@ -1553,6 +1553,16 @@ private fun BrowseGridCell(
     var thumbAspect by remember(name) { mutableStateOf<Float?>(null) }
     val longClick = onLongClick ?: onClick
     val tap = folderSelectTap(overflow)
+    // Long-press to select: the only old entry into select mode was long-pressing
+    // the overflow button in the file-name caption, which pure-grid hides. So
+    // when this item is selectable, long-pressing the cell itself enters select
+    // mode and selects it; otherwise keep the caller's long-press action.
+    val enterSelect: (() -> Unit)? =
+        if (overflow?.selectKey != null) {
+            { FolderSelectHost.current?.enter(overflow.toPick()) }
+        } else {
+            null
+        }
     // Same caption metrics as Library grid (GalleryGridDefaults).
     val namePadH = GalleryGridDefaults.namePaddingH()
     val captionGap = 6.dp
@@ -1566,7 +1576,7 @@ private fun BrowseGridCell(
     val nameHeight = captionBelowNameHeight(captionMaxLines)
     CaptionBelowGridFrame(
         onClick = tap?.toggle ?: onClick,
-        onLongClick = tap?.toggle ?: longClick,
+        onLongClick = tap?.toggle ?: enterSelect ?: longClick,
         modifier = modifier.thenIf(hideCaptions) { semantics { contentDescription = name } },
     ) {
         Box(
@@ -2531,6 +2541,14 @@ private fun BrowseGridCellCard(
 ) {
     val longClick = onLongClick ?: onClick
     val tap = folderSelectTap(overflow)
+    // Long-press to select, same as BrowseGridCell: the caption overflow button
+    // that used to enter select mode is hidden in pure-grid mode.
+    val enterSelect: (() -> Unit)? =
+        if (overflow?.selectKey != null) {
+            { FolderSelectHost.current?.enter(overflow.toPick()) }
+        } else {
+            null
+        }
     // Same caption metrics as Library grid (GalleryGridDefaults).
     val captionMaxLines = gridCaptionMaxLines(
         isGallery = isGallery,
@@ -2552,7 +2570,7 @@ private fun BrowseGridCellCard(
     ElevatedCard(
         modifier = modifier.fillMaxWidth().thenIf(hideCaptions) { semantics { contentDescription = name } },
         onClick = tap?.toggle ?: onClick,
-        onLongClick = tap?.toggle ?: longClick,
+        onLongClick = tap?.toggle ?: enterSelect ?: longClick,
         colors = if (tap?.selected ?: highlighted) folderSelectedCardColors() else GalleryGridDefaults.cardColors(),
     ) {
         Column(Modifier.fillMaxWidth()) {
